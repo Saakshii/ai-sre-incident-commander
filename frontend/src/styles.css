@@ -8,6 +8,7 @@ button { font: inherit; }
 .brand-mark { display:grid; place-items:center; width:34px; height:34px; border-radius:9px; background:#6d5ce7; font-size:12px; }
 nav { display:flex; flex-direction:column; gap:5px; margin-top:30px; }
 .nav-item { border:0; color:#8f9bb0; background:transparent; text-align:left; padding:11px 12px; border-radius:8px; cursor:pointer; }
+.nav-item:focus-visible { outline:2px solid #a69bff;outline-offset:2px; }
 .nav-item.active { color:#fff; background:#19253a; box-shadow:inset 3px 0 #8171ef; }
 .environment { margin-top:auto; color:#7f8ba0; font-size:12px; display:flex; align-items:center; gap:8px; padding:10px; }
 .status-dot { width:8px;height:8px;border-radius:50%; background:#39c98a; box-shadow:0 0 10px #39c98a; }
@@ -95,6 +96,26 @@ main { padding:28px 32px 40px; overflow:hidden; }
 .history-list p { color:#8995a8;font-size:10px;line-height:1.5;min-height:45px; }
 .history-list span { color:#9d96ff;font-size:9px; }
 .phase-six-grid { margin-top:14px; }
+.topology-panel { margin-top:14px; }
+.topology-scroll { margin-top:12px;overflow-x:auto; }
+.topology-graph { display:block;width:100%;min-width:720px;height:auto; }
+.topology-edge { fill:none;stroke:#596983;stroke-width:2; }
+.topology-arrowhead { fill:#8492aa; }
+.topology-node rect { fill:#141f30;stroke:#304057;stroke-width:1.5; }
+.topology-node.healthy rect { stroke:#28634d; }
+.topology-node.degraded rect { stroke:#795735; }
+.topology-node.external rect,.topology-node.database rect { stroke:#465574; }
+.topology-status-dot { fill:#8290a6; }
+.topology-node.healthy .topology-status-dot,.topology-legend-dot.healthy { fill:#39c98a;background:#39c98a; }
+.topology-node.degraded .topology-status-dot,.topology-legend-dot.degraded { fill:#e9ac57;background:#e9ac57; }
+.topology-name { fill:#e8edf6;font-size:12px;font-weight:700; }
+.topology-status { fill:#91a0b6;font-size:10px; }
+.topology-node.healthy .topology-status { fill:#69c89a; }
+.topology-node.degraded .topology-status { fill:#e9ac57; }
+.topology-legend { display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:8px;color:#8995a8;font-size:10px; }
+.topology-legend span { display:inline-flex;align-items:center;gap:6px; }
+.topology-legend-dot { display:inline-block;width:7px;height:7px;border-radius:50%; }
+.topology-note { margin:8px 0 0;color:#71809a;font-size:10px;line-height:1.5; }
 .monitoring-table,.integration-list { margin-top:12px; }
 .monitoring-row { display:grid;grid-template-columns:1.4fr repeat(3,1fr);align-items:center;gap:8px;border-top:1px solid #1b2737;padding:12px 2px;font-size:10px;color:#8995a8; }
 .monitoring-row strong { color:#e8edf6;font-size:11px; }
@@ -113,6 +134,31 @@ main { padding:28px 32px 40px; overflow:hidden; }
 .demo-grid article button { border:1px solid #51489a;border-radius:7px;background:#242348;color:#c9c5ff;padding:7px;font-size:10px;cursor:pointer; }
 .demo-result { border-top:1px solid #1b2737;margin-top:12px;padding-top:12px;color:#8995a8;font-size:11px; }
 .demo-result strong { color:#dfe5ef; }
+.demo-success { margin-top:16px;padding:12px 14px;border:1px solid #275c47;background:#12271f;border-radius:8px;color:#8ce0b6;font-size:12px; }
 .report-actions { float:right;display:flex;gap:8px; }
 .report-actions a { color:#b1aaff;text-decoration:none;border:1px solid #51489a;border-radius:6px;padding:5px 8px; }
-@media (max-width:900px) { .app-shell{grid-template-columns:74px 1fr}.brand>span:last-child,.nav-item,.environment{font-size:0}.brand-mark{font-size:12px}.nav-item{height:42px}.grid{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)} }
+@media (max-width:900px) {
+  .app-shell { grid-template-columns:220px minmax(0,1fr); }
+  main { padding:24px 20px 36px; }
+  .grid { grid-template-columns:1fr; }
+  .metrics { grid-template-columns:repeat(2,1fr); }
+}
+@media (max-width:640px) {
+  .app-shell { display:block; }
+  .sidebar { padding:14px 12px; }
+  .brand { height:38px; }
+  nav { flex-direction:row;overflow-x:auto;margin-top:12px;padding-bottom:4px; }
+  .nav-item { flex:0 0 auto;padding:9px 10px;white-space:nowrap; }
+  .environment { display:none; }
+  main { padding:20px 14px 28px; }
+  .topbar { align-items:flex-start;gap:12px; }
+  .topbar h1 { font-size:21px; }
+  .top-actions { flex-direction:column;align-items:flex-end;gap:7px; }
+  .demo-badge { font-size:8px; }
+  .metrics { gap:8px; }
+  .metrics article { padding:13px; }
+  .metrics strong { font-size:24px; }
+  .incident-row { grid-template-columns:76px 1fr; }
+  .incident-row .status { grid-column:2;justify-self:start; }
+  .demo-grid,.history-list,.agent-grid,.hypothesis-list,.recommendation-list { grid-template-columns:1fr; }
+}

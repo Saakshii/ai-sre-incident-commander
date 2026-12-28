@@ -21,7 +21,92 @@ const trend = [
   { time: "Now", errors: 21 },
 ];
 
+const tabs = [
+  "Overview",
+  "Incidents",
+  "Logs",
+  "Services",
+  "AI Investigation",
+  "Demo Centre",
+  "Settings",
+] as const;
+
+type DashboardTab = (typeof tabs)[number];
+
+const topologyNodes = [
+  { id: "users", label: "Users", detail: "Entry point", x: 20, y: 163, kind: "external" },
+  { id: "gateway", label: "API Gateway", detail: "", x: 225, y: 163, kind: "service" },
+  { id: "orders", label: "Order Service", detail: "", x: 465, y: 62, kind: "service" },
+  { id: "payments", label: "Payment Service", detail: "", x: 465, y: 181, kind: "service" },
+  { id: "inventory", label: "Inventory Service", detail: "", x: 695, y: 62, kind: "service" },
+  { id: "notifications", label: "Notification Service", detail: "", x: 695, y: 181, kind: "service" },
+  { id: "database", label: "Postgres", detail: "Data store", x: 465, y: 300, kind: "database" },
+] as const;
+
+const topologyEdges = [
+  "M 160 197 H 225",
+  "M 385 180 L 465 112",
+  "M 385 197 L 465 215",
+  "M 625 96 H 695",
+  "M 545 130 V 181",
+  "M 625 111 L 695 201",
+  "M 545 249 V 300",
+];
+
+function ServiceTopology({ metrics }: { metrics: ServiceMetric[] }) {
+  const metricByService = new Map(metrics.map((metric) => [metric.service, metric]));
+
+  return (
+    <section className="panel topology-panel">
+      <div className="panel-header">
+        <div><p className="eyebrow">SERVICE TOPOLOGY</p><h2>Service dependencies</h2></div>
+        <span>Illustrative demo map</span>
+      </div>
+      <div className="topology-scroll">
+        <svg
+          className="topology-graph"
+          viewBox="0 0 880 390"
+          role="img"
+          aria-label="Illustrative service dependency graph. Users connect to the API Gateway, which connects to Order and Payment Services. Order Service connects to Payment, Inventory, and Notification Services. Payment Service connects to Postgres."
+        >
+          <defs>
+            <marker id="topology-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" className="topology-arrowhead" />
+            </marker>
+          </defs>
+          {topologyEdges.map((edge) => (
+            <path key={edge} d={edge} className="topology-edge" markerEnd="url(#topology-arrow)" />
+          ))}
+          {topologyNodes.map((node) => {
+            const metric = node.kind === "service" ? metricByService.get(node.label) : undefined;
+            const status = metric?.status ?? node.detail;
+            const statusClass = metric
+              ? metric.status.toLowerCase() === "healthy" ? "healthy" : "degraded"
+              : node.kind;
+
+            return (
+              <g key={node.id} className={`topology-node ${statusClass}`} transform={`translate(${node.x} ${node.y})`}>
+                <rect width="160" height="68" rx="10" />
+                <circle cx="18" cy="21" r="5" className="topology-status-dot" />
+                <text x="31" y="25" className="topology-name">{node.label}</text>
+                <text x="18" y="49" className="topology-status">{status || "Status unavailable"}</text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+      <div className="topology-legend">
+        <span><i className="topology-legend-dot healthy" />Healthy</span>
+        <span><i className="topology-legend-dot degraded" />Degraded</span>
+        <span>Arrows show dependency direction</span>
+      </div>
+      <p className="topology-note">Demo topology only; connections are illustrative and are not discovered from live infrastructure.</p>
+    </section>
+  );
+}
+
 function App() {
+  const [activeTab, setActiveTab] = useState<DashboardTab>("Overview");
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
@@ -33,6 +118,7 @@ function App() {
   const [serviceMetrics, setServiceMetrics] = useState<ServiceMetric[]>([]);
   const [demoScenarios, setDemoScenarios] = useState<DemoScenario[]>([]);
   const [lastDemoIncident, setLastDemoIncident] = useState("");
+  const [demoMessage, setDemoMessage] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -90,46 +176,77 @@ function App() {
     try {
       const result = await triggerDemo(scenario);
       setLastDemoIncident(result.incident_id);
+      setDemoMessage(result.message);
       setError("");
-      const incidentData = await getIncidents();
+      const [incidentData, logData, alertData] = await Promise.all([
+        getIncidents(),
+        getLogs(),
+        getAlerts(),
+      ]);
       setIncidents(incidentData);
+      setLogs(logData);
+      setAlerts(alertData);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Demo trigger failed");
     }
   }
 
+  const pageTitles: Record<DashboardTab, string> = {
+    Overview: "System overview",
+    Incidents: "Incident explorer",
+    Logs: "Log explorer",
+    Services: "Service monitoring",
+    "AI Investigation": "AI investigation",
+    "Demo Centre": "Demo centre",
+    Settings: "Settings and integrations",
+  };
+  const showOverview = activeTab === "Overview";
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand"><span className="brand-mark">IC</span><span>Incident Commander</span></div>
-        <nav>
-          <button className="nav-item active">Overview</button>
-          <button className="nav-item">Incidents</button>
-          <button className="nav-item">Logs</button>
-          <button className="nav-item">Services</button>
-          <button className="nav-item">AI Investigation</button>
-          <button className="nav-item">Demo Centre</button>
-          <button className="nav-item">Settings</button>
+        <nav aria-label="Main navigation">
+          {tabs.map((tab) => (
+            <button
+              className={`nav-item ${activeTab === tab ? "active" : ""}`}
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              aria-current={activeTab === tab ? "page" : undefined}
+            >
+              {tab}
+            </button>
+          ))}
         </nav>
         <div className="environment"><span className="status-dot" /> Local environment</div>
       </aside>
 
       <main>
         <header className="topbar">
-          <div><p className="eyebrow">OPERATIONS</p><h1>System overview</h1></div>
-          <div className="top-actions"><span className="demo-badge">SIMULATED DATA</span><button>Run demo</button></div>
+          <div><p className="eyebrow">OPERATIONS</p><h1>{pageTitles[activeTab]}</h1></div>
+          <div className="top-actions">
+            <span className="demo-badge">SIMULATED DATA</span>
+            <button
+              onClick={() => demoScenarios[0] && runDemo(demoScenarios[0].id)}
+              disabled={demoScenarios.length === 0}
+              title="Trigger a synthetic database-failure scenario"
+            >
+              Run demo
+            </button>
+          </div>
         </header>
 
-        {error && <div className="error-banner">{error}. Start the backend on port 8000.</div>}
+        {error && <div className="error-banner">{error}</div>}
+        {demoMessage && <div className="demo-success">{demoMessage}</div>}
 
-        <section className="metrics">
+        {showOverview && <section className="metrics">
           <article><p>Total incidents</p><strong>{incidents.length}</strong><span>Demo workspace</span></article>
           <article><p>Open incidents</p><strong>{openCount}</strong><span>Require attention</span></article>
           <article><p>Critical incidents</p><strong>{incidents.filter((item) => item.severity === "Critical").length}</strong><span>Highest severity</span></article>
           <article><p>Resolved incidents</p><strong>{incidents.filter((item) => item.status === "Resolved").length}</strong><span>Last 24 hours</span></article>
-        </section>
+        </section>}
 
-        <section className="grid">
+        {showOverview && <section className="grid">
           <article className="panel trend-panel">
             <div className="panel-header"><div><p className="eyebrow">OBSERVABILITY</p><h2>Error trend</h2></div><span>Last 24h</span></div>
             <div className="chart"><ResponsiveContainer width="100%" height="100%">
@@ -153,9 +270,11 @@ function App() {
               </div>
             ))}
           </article>
-        </section>
+        </section>}
 
-        <section className="panel incidents-panel">
+        {(showOverview || activeTab === "Services") && <ServiceTopology metrics={serviceMetrics} />}
+
+        {(showOverview || activeTab === "Incidents") && <section className="panel incidents-panel">
           <div className="panel-header"><div><p className="eyebrow">ACTIVE WORK</p><h2>Recent incidents</h2></div><button className="text-button">View all</button></div>
           <div className="incident-table">
             {incidents.map((incident) => (
@@ -166,9 +285,9 @@ function App() {
               </div>
             ))}
           </div>
-        </section>
+        </section>}
 
-        <section className="grid phase-two-grid">
+        {(showOverview || activeTab === "Logs") && <section className="grid phase-two-grid">
           <article className="panel log-panel">
             <div className="panel-header">
               <div><p className="eyebrow">LOG EXPLORER</p><h2>Recent log entries</h2></div>
@@ -201,9 +320,9 @@ function App() {
               {alerts.length === 0 && <p className="empty-state">No alerts detected. Run detection after ingesting logs.</p>}
             </div>
           </article>
-        </section>
+        </section>}
 
-        <section className="panel correlation-panel">
+        {(showOverview || activeTab === "AI Investigation") && <section className="panel correlation-panel">
           <div className="panel-header">
             <div><p className="eyebrow">CORRELATION ENGINE</p><h2>Related alert groups</h2></div>
             <button className="text-button" onClick={runCorrelation}>Correlate alerts</button>
@@ -228,9 +347,9 @@ function App() {
               ))}
             </div>
           )}
-        </section>
+        </section>}
 
-        <section className="panel investigation-panel">
+        {(showOverview || activeTab === "AI Investigation") && <section className="panel investigation-panel">
           <div className="panel-header">
             <div><p className="eyebrow">AI INVESTIGATION</p><h2>Evidence-based analysis</h2></div>
             <button className="text-button" onClick={runInvestigation}>Run investigation</button>
@@ -284,9 +403,9 @@ function App() {
           ) : (
             <p className="empty-state">No investigation run yet. Rule-based analysis works without an LLM or API key.</p>
           )}
-        </section>
+        </section>}
 
-        <section className="panel history-panel">
+        {(showOverview || activeTab === "AI Investigation") && <section className="panel history-panel">
           <div className="panel-header">
             <div><p className="eyebrow">KNOWLEDGE BASE</p><h2>Historical incidents</h2></div>
             <span>{historicalIncidents.length} records</span>
@@ -300,9 +419,9 @@ function App() {
               </article>
             ))}
           </div>
-        </section>
+        </section>}
 
-        <section className="grid phase-six-grid">
+        {(showOverview || activeTab === "Services" || activeTab === "Settings") && <section className="grid phase-six-grid">
           <article className="panel monitoring-panel">
             <div className="panel-header">
               <div><p className="eyebrow">SERVICE MONITORING</p><h2>Simulated service health</h2></div>
@@ -334,9 +453,9 @@ function App() {
               ))}
             </div>
           </article>
-        </section>
+        </section>}
 
-        <section className="panel demo-panel">
+        {(showOverview || activeTab === "Demo Centre") && <section className="panel demo-panel">
           <div className="panel-header">
             <div><p className="eyebrow">DEMO CENTRE</p><h2>Controlled incident scenarios</h2></div>
             <span>SIMULATED ONLY</span>
@@ -359,7 +478,7 @@ function App() {
               </span>
             </div>
           )}
-        </section>
+        </section>}
       </main>
     </div>
   );
