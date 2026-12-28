@@ -1,3 +1,6 @@
+import asyncio
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -7,7 +10,9 @@ from app.api.investigation_routes import router as investigation_router
 from app.api.rag_routes import router as rag_router
 from app.api.integration_routes import router as integration_router
 from app.api.phase7_routes import router as phase7_router
+from app.core.config import get_settings
 from app.core.database import SessionLocal, create_db_and_tables
+from app.integrations.grafana_metrics import run_grafana_metrics_exporter
 from app.models.alert import AlertRule
 from app.models.incident import Incident
 from app.models.log import LogEntry
@@ -17,14 +22,33 @@ import hashlib
 from datetime import datetime, timedelta
 from uuid import uuid4
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    initialize_database()
+    settings = get_settings()
+    exporter_task = None
+    if settings.grafana_metrics_enabled:
+        exporter_task = asyncio.create_task(run_grafana_metrics_exporter(settings))
+    try:
+        yield
+    finally:
+        if exporter_task is not None:
+            exporter_task.cancel()
+            try:
+                await exporter_task
+            except asyncio.CancelledError:
+                pass
+
+
 app = FastAPI(
     title="AI SRE Incident Commander",
     description="Local-first incident intelligence and SRE operations platform",
     version="0.1.0",
+    lifespan=lifespan,
 )
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=get_settings().cors_origin_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -37,8 +61,7 @@ app.include_router(integration_router)
 app.include_router(phase7_router)
 
 
-@app.on_event("startup")
-def startup() -> None:
+def initialize_database() -> None:
     create_db_and_tables()
     db = SessionLocal()
     try:

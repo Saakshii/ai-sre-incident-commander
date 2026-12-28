@@ -24,6 +24,11 @@ The API is documented interactively at `http://localhost:8000/docs`.
 | GET | `/api/historical-incidents` | List historical incidents |
 | GET | `/api/historical-incidents/search` | Search historical knowledge locally |
 | GET | `/api/integrations/status` | Read integration connection status |
+| POST | `/api/integrations/test/slack` | Send a test Slack webhook notification |
+| POST | `/api/integrations/test/microsoft-teams` | Send a test Microsoft Teams webhook notification |
+| GET | `/api/integrations/prometheus/query` | Run the configured Prometheus instant query |
+| POST | `/api/integrations/opensearch/import-logs` | Import recent OpenSearch logs into the local log store |
+| GET | `/api/integrations/kubernetes/overview` | Read pod and node readiness counts |
 | GET | `/api/monitoring/services` | Read synthetic service metrics |
 | GET | `/api/demo/scenarios` | List controlled demo scenarios |
 | POST | `/api/demo/trigger` | Trigger a synthetic scenario |
@@ -33,5 +38,9 @@ The API is documented interactively at `http://localhost:8000/docs`.
 - `GET /api/incidents/{id}/report/markdown`
 - `GET /api/incidents/{id}/report/html`
 - `GET /api/incidents/{id}/report/pdf`
+
+Prometheus uses `SRE_PROMETHEUS_QUERY` (default `up`). OpenSearch import uses
+`SRE_OPENSEARCH_INDEX` (default `logs-*`). Integration credentials are read from
+the backend environment and are never returned by these endpoints.
 
 All data is local unless an optional integration or LLM provider is configured.

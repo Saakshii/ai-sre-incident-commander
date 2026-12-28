@@ -34,3 +34,12 @@ def test_monitoring_service_metrics_are_marked_simulated() -> None:
     assert len(services) >= 5
     assert all(service["simulated"] is True for service in services)
     assert all(service["request_volume"] >= 0 for service in services)
+
+
+def test_integration_test_endpoint_rejects_unknown_names() -> None:
+    client = TestClient(app)
+    response = client.post(
+        "/api/integrations/test/unknown",
+        json={"message": "test"},
+    )
+    assert response.status_code == 404

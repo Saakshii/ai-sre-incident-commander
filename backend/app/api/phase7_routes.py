@@ -5,8 +5,10 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.demo.scenarios import SCENARIOS, run_scenario
+from app.integrations.adapters import send_webhook
 from app.reports.incident_report import html_report, markdown_report, pdf_report
 from app.services.incidents import get_incident
+from app.core.config import get_settings
 
 router = APIRouter(prefix="/api")
 
@@ -32,6 +34,12 @@ def trigger_demo(payload: DemoRequest, db: Session = Depends(get_db)) -> dict:
     if result is None:
         raise HTTPException(status_code=404, detail="Unknown demo scenario")
     incident, alert, log = result
+    message = f"AI SRE demo incident triggered: {incident.title} ({incident.severity})."
+    settings = get_settings()
+    if settings.slack_webhook_url:
+        send_webhook("Slack", message)
+    if settings.teams_webhook_url:
+        send_webhook("Microsoft Teams", message)
     return {
         "simulated": True,
         "incident_id": incident.id,

@@ -120,11 +120,14 @@ main { padding:28px 32px 40px; overflow:hidden; }
 .monitoring-row { display:grid;grid-template-columns:1.4fr repeat(3,1fr);align-items:center;gap:8px;border-top:1px solid #1b2737;padding:12px 2px;font-size:10px;color:#8995a8; }
 .monitoring-row strong { color:#e8edf6;font-size:11px; }
 .monitoring-row p { margin:3px 0 0;color:#69c89a;font-size:9px; }
-.integration-row { display:grid;grid-template-columns:10px 1fr;align-items:center;gap:10px;border-top:1px solid #1b2737;padding:11px 2px; }
+.integration-row { display:grid;grid-template-columns:10px 1fr auto;align-items:center;gap:10px;border-top:1px solid #1b2737;padding:11px 2px; }
 .integration-row strong { font-size:11px; }
 .integration-row p { margin:3px 0 0;color:#8995a8;font-size:9px; }
+.integration-test-button { border:1px solid #51489a;border-radius:7px;background:#242348;color:#c9c5ff;padding:6px 8px;font-size:9px;cursor:pointer; }
+.integration-action-message { margin:10px 0 0;color:#69c89a;font-size:10px;line-height:1.5; }
 .integration-status { width:8px;height:8px;border-radius:50%;background:#71809a; }
 .integration-status.healthy { background:#39c98a;box-shadow:0 0 8px #39c98a; }
+.integration-status.configured { background:#e9ac57; }
 .integration-status.unavailable { background:#e05f70; }
 .integration-status.not_configured { background:#71809a; }
 .demo-panel { margin-top:14px; }

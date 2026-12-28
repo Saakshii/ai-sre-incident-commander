@@ -103,7 +103,7 @@ export type HistoricalIncident = {
 
 export type IntegrationStatus = {
   name: string;
-  status: "not_configured" | "healthy" | "unavailable";
+  status: "not_configured" | "configured" | "healthy" | "unavailable";
   detail: string;
 };
 

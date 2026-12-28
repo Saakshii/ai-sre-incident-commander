@@ -8,7 +8,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { correlateAlerts, getAlerts, getDemoScenarios, getHistoricalIncidents, getIncidents, getIntegrationStatuses, getLogs, getServiceMetrics, getTimeline, investigateIncident, triggerDemo } from "./api";
+import { correlateAlerts, getAlerts, getDemoScenarios, getHistoricalIncidents, getIncidents, getIntegrationStatuses, getKubernetesOverview, getLogs, getServiceMetrics, getTimeline, importOpenSearchLogs, investigateIncident, queryPrometheus, testIntegration, triggerDemo } from "./api";
 import type { Alert, Correlation, DemoScenario, HistoricalIncident, Incident, IntegrationStatus, Investigation, LogEntry, ServiceMetric, TimelineEntry } from "./types";
 
 const trend = [
@@ -119,6 +119,7 @@ function App() {
   const [demoScenarios, setDemoScenarios] = useState<DemoScenario[]>([]);
   const [lastDemoIncident, setLastDemoIncident] = useState("");
   const [demoMessage, setDemoMessage] = useState("");
+  const [integrationMessage, setIntegrationMessage] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -188,6 +189,43 @@ function App() {
       setAlerts(alertData);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Demo trigger failed");
+    }
+  }
+
+  async function runIntegrationTest(name: string) {
+    try {
+      const result = await testIntegration(name);
+      setIntegrations((current) =>
+        current.map((integration) =>
+          integration.name === result.name ? result : integration,
+        ),
+      );
+      setError("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Integration test failed");
+    }
+  }
+
+  async function runIntegrationAction(name: string) {
+    try {
+      if (name === "Prometheus") {
+        const result = await queryPrometheus();
+        setIntegrationMessage(`Prometheus returned ${result.results.length} time series.`);
+      } else if (name === "OpenSearch") {
+        const result = await importOpenSearchLogs();
+        setLogs(await getLogs());
+        setIntegrationMessage(
+          `OpenSearch fetched ${result.fetched} logs; imported ${result.imported}, skipped ${result.duplicates_or_invalid}.`,
+        );
+      } else if (name === "Kubernetes") {
+        const result = await getKubernetesOverview();
+        setIntegrationMessage(
+          `Kubernetes: ${result.pods.running}/${result.pods.total} pods running; ${result.nodes.ready}/${result.nodes.total} nodes ready.`,
+        );
+      }
+      setError("");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : `${name} integration action failed`);
     }
   }
 
@@ -449,9 +487,28 @@ function App() {
                 <div className="integration-row" key={integration.name}>
                   <span className={`integration-status ${integration.status}`} />
                   <div><strong>{integration.name}</strong><p>{integration.detail}</p></div>
+                  {(integration.name === "Slack" || integration.name === "Microsoft Teams") &&
+                    integration.status !== "not_configured" && (
+                      <button
+                        className="integration-test-button"
+                        onClick={() => runIntegrationTest(integration.name)}
+                      >
+                        Test
+                      </button>
+                    )}
+                  {["Prometheus", "OpenSearch", "Kubernetes"].includes(integration.name) &&
+                    integration.status !== "not_configured" && (
+                      <button
+                        className="integration-test-button"
+                        onClick={() => runIntegrationAction(integration.name)}
+                      >
+                        {integration.name === "OpenSearch" ? "Import logs" : integration.name === "Kubernetes" ? "Inspect" : "Query"}
+                      </button>
+                    )}
                 </div>
               ))}
             </div>
+            {integrationMessage && <p className="integration-action-message">{integrationMessage}</p>}
           </article>
         </section>}
 

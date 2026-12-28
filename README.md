@@ -55,10 +55,12 @@ A local-first incident intelligence platform for SRE and DevOps teams. The proje
 ## Features in Phase 6
 
 - Independent optional integration adapters
-- Prometheus, OpenSearch, Grafana and Kubernetes connection statuses
+- Prometheus query and health checks, OpenSearch log import, and Kubernetes pod/node overview
 - Slack and Microsoft Teams configuration status
 - Graceful unavailable and not-configured states
 - Synthetic service monitoring metrics clearly labeled as simulated
+- Optional periodic Grafana Cloud OTLP export with current incident and alert counts
+- Slack and Microsoft Teams notification delivery for demo incidents and completed investigations
 - Integration secrets are never included in API responses
 
 ## Features in Phase 7
@@ -84,6 +86,10 @@ Incident services
       |
       v
 SQLAlchemy -> SQLite
+      |
+      +--> Ollama (optional investigation summaries)
+      |
+      +--> Grafana Cloud OTLP metrics (optional periodic export)
 ```
 
 See [architecture documentation](docs/architecture.md) for module boundaries.
@@ -104,6 +110,17 @@ See [architecture documentation](docs/architecture.md) for module boundaries.
 | Grafana (optional) | `http://localhost:3000` |
 
 Copy `.env.example` to `.env` and keep webhook URLs and Kubernetes credentials private.
+The backend loads this project-root `.env` even when started from the `backend` folder.
+
+To use the local Ollama model, set `SRE_AI_PROVIDER=ollama` and confirm the configured model
+is available at `SRE_OLLAMA_BASE_URL`; generation may take up to 90 seconds by default.
+To stream metrics to Grafana Cloud, set
+`SRE_GRAFANA_METRICS_ENABLED=true` and provide `OTEL_EXPORTER_OTLP_ENDPOINT` and
+`OTEL_EXPORTER_OTLP_HEADERS`; restart the backend after changing these settings. The exporter
+sends simulated service measurements and live incident/alert counts every 60 seconds by default.
+Only the incident and alert counts are live application data; this does not export traces.
+
+Set `SRE_CORS_ORIGINS` to a comma-separated list when your frontend runs on a different origin.
 
 ### Backend
 
@@ -172,10 +189,10 @@ Dashboard screenshots can be added here after running the application locally.
 ## Known limitations
 
 - Authentication is intentionally omitted from the local foundation.
-- Prometheus, OpenSearch, Grafana and Kubernetes adapters provide status and basic reachability, not full metric ingestion.
+- Prometheus, OpenSearch and Kubernetes require reachable endpoints and suitable credentials; their query/import/overview actions are exposed in Settings.
 - Historical retrieval uses weighted local text search until optional vector search is implemented.
-- Metrics and deployment agents state insufficient evidence until real data sources are connected.
-- Slack and Microsoft Teams integrations report configuration status only.
+- Service-health dashboard values remain synthetic; only incident/alert counts are live in Grafana until real service metrics are configured.
+- Slack and Microsoft Teams notifications require their webhook URLs to be configured and tested.
 - External infrastructure operations are not executed.
 
 See [installation](docs/installation.md), [architecture](docs/architecture.md), [security](docs/security.md), [agent workflow](docs/agent-workflow.md) and [contributing](CONTRIBUTING.md).

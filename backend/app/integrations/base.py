@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 
-IntegrationStatusName = Literal["not_configured", "healthy", "unavailable"]
+IntegrationStatusName = Literal["not_configured", "configured", "healthy", "unavailable"]
 
 
 @dataclass(frozen=True)

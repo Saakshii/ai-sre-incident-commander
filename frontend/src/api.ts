@@ -57,6 +57,42 @@ export async function getIntegrationStatuses(): Promise<IntegrationStatus[]> {
   return payload.integrations;
 }
 
+export async function testIntegration(name: string): Promise<IntegrationStatus> {
+  const slug = name.toLowerCase().replace(/ /g, "-");
+  const response = await fetch(`${API_URL}/integrations/test/${slug}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      message: "AI SRE Incident Commander integration test notification.",
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(`Unable to test ${name}`);
+  }
+  return response.json();
+}
+
+export async function queryPrometheus(): Promise<{ results: unknown[] }> {
+  const response = await fetch(`${API_URL}/integrations/prometheus/query`);
+  if (!response.ok) throw new Error("Prometheus query failed; check its connection and configured query.");
+  return response.json();
+}
+
+export async function importOpenSearchLogs(): Promise<{ fetched: number; imported: number; duplicates_or_invalid: number }> {
+  const response = await fetch(`${API_URL}/integrations/opensearch/import-logs`, { method: "POST" });
+  if (!response.ok) throw new Error("OpenSearch log import failed; check its connection and credentials.");
+  return response.json();
+}
+
+export async function getKubernetesOverview(): Promise<{
+  pods: { total: number; running: number };
+  nodes: { total: number; ready: number };
+}> {
+  const response = await fetch(`${API_URL}/integrations/kubernetes/overview`);
+  if (!response.ok) throw new Error("Kubernetes query failed; check its connection and credentials.");
+  return response.json();
+}
+
 export async function getServiceMetrics(): Promise<ServiceMetric[]> {
   const response = await fetch(`${API_URL}/monitoring/services`);
   if (!response.ok) throw new Error("Unable to load service metrics");
