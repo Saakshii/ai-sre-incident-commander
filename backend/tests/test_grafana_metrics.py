@@ -166,7 +166,7 @@ def test_ollama_status_checks_selected_model_availability(monkeypatch) -> None:
     )
     monkeypatch.setattr(adapters, "open_url", lambda *_args, **_kwargs: OllamaResponse())
 
-    assert adapters.ollama_status().status == "healthy"
+    assert adapters.ollama_status().status == "configured"
 
 
 def test_ollama_status_reports_missing_selected_model(monkeypatch) -> None:
@@ -224,8 +224,9 @@ def test_ollama_generation_uses_configured_long_timeout(monkeypatch) -> None:
         def read(self):
             return b'{"response":"summary"}'
 
-    def fake_urlopen(_request, timeout):
+    def fake_urlopen(request, timeout):
         captured["timeout"] = timeout
+        captured["payload"] = json.loads(request.data)
         return OllamaResponse()
 
     monkeypatch.setattr(
@@ -242,3 +243,9 @@ def test_ollama_generation_uses_configured_long_timeout(monkeypatch) -> None:
 
     assert provider.generate_optional_summary("summarize") == "summary"
     assert captured["timeout"] == 90
+    assert captured["payload"]["keep_alive"] == 0
+    assert captured["payload"]["options"] == {
+        "num_gpu": 0,
+        "num_ctx": 512,
+        "num_predict": 64,
+    }

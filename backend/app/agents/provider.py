@@ -18,6 +18,8 @@ def generate_optional_summary(prompt: str) -> str | None:
             "model": settings.ollama_model,
             "prompt": prompt,
             "stream": False,
+            "keep_alive": 0,
+            "options": {"num_gpu": 0, "num_ctx": 512, "num_predict": 64},
         }
     ).encode("utf-8")
     request = urllib.request.Request(
@@ -31,7 +33,12 @@ def generate_optional_summary(prompt: str) -> str | None:
             body = json.loads(response.read().decode("utf-8"))
         return body.get("response")
     except HTTPError as error:
-        logger.warning("Ollama returned HTTP %s; using rule-based investigation summary.", error.code)
+        detail = error.read().decode("utf-8", errors="replace")[:500]
+        logger.warning(
+            "Ollama returned HTTP %s (%s); using rule-based investigation summary.",
+            error.code,
+            detail,
+        )
         return None
     except (URLError, TimeoutError, json.JSONDecodeError, OSError) as error:
         logger.warning("Ollama request failed (%s); using rule-based investigation summary.", error)

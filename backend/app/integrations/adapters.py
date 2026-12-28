@@ -97,7 +97,11 @@ def ollama_status() -> IntegrationStatus:
                 "unavailable",
                 f"Ollama is reachable, but model '{settings.ollama_model}' is not installed.",
             )
-        return IntegrationStatus("Ollama", "healthy", "Ollama API and selected model are available.")
+        return IntegrationStatus(
+            "Ollama",
+            "configured",
+            "API and model are present; inference still depends on available memory.",
+        )
     except HTTPError as error:
         return IntegrationStatus("Ollama", "unavailable", f"Ollama returned HTTP {error.code}.")
     except (URLError, TimeoutError, ssl.SSLError, OSError, json.JSONDecodeError, TypeError):
