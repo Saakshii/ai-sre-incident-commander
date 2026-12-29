@@ -32,6 +32,44 @@ const tabs = [
 ] as const;
 
 type DashboardTab = (typeof tabs)[number];
+type IncidentFilter = "all" | "open" | "Critical" | "High" | "Medium" | "Low" | "resolved";
+type PaletteCommand = {
+  id: string;
+  label: string;
+  description: string;
+  group: "Navigate" | "Quick actions";
+  action: () => void;
+};
+
+function NavigationIcon({ tab }: { tab: DashboardTab }) {
+  const common = {
+    className: "nav-icon",
+    viewBox: "0 0 20 20",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.6,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true as const,
+  };
+
+  switch (tab) {
+    case "Overview":
+      return <svg {...common}><rect x="3" y="3" width="5.5" height="5.5" rx="1" /><rect x="11.5" y="3" width="5.5" height="5.5" rx="1" /><rect x="3" y="11.5" width="5.5" height="5.5" rx="1" /><rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1" /></svg>;
+    case "Incidents":
+      return <svg {...common}><path d="M10 3 2.8 16h14.4L10 3Z" /><path d="M10 7.5v4.2M10 14.2h.01" /></svg>;
+    case "Logs":
+      return <svg {...common}><path d="M4 5h12M4 10h12M4 15h8" /><circle cx="2.5" cy="5" r=".35" fill="currentColor" /><circle cx="2.5" cy="10" r=".35" fill="currentColor" /><circle cx="2.5" cy="15" r=".35" fill="currentColor" /></svg>;
+    case "Services":
+      return <svg {...common}><rect x="3" y="3" width="5" height="5" rx="1" /><rect x="12" y="3" width="5" height="5" rx="1" /><rect x="7.5" y="12" width="5" height="5" rx="1" /><path d="M5.5 8v2h9V8m-4.5 2v2" /></svg>;
+    case "AI Investigation":
+      return <svg {...common}><circle cx="8.5" cy="8.5" r="5" /><path d="m12.2 12.2 4.3 4.3M7 8.5h3M8.5 7v3" /></svg>;
+    case "Demo Centre":
+      return <svg {...common}><rect x="3" y="3" width="14" height="14" rx="3" /><path d="m8 6.8 5.2 3.2L8 13.2V6.8Z" /></svg>;
+    case "Settings":
+      return <svg {...common}><path d="M4 5h12M4 10h12M4 15h12" /><circle cx="8" cy="5" r="1.5" fill="#111a28" /><circle cx="13" cy="10" r="1.5" fill="#111a28" /><circle cx="7" cy="15" r="1.5" fill="#111a28" /></svg>;
+  }
+}
 
 const topologyNodes = [
   { id: "users", label: "Users", detail: "Entry point", x: 20, y: 163, kind: "external" },
@@ -107,6 +145,7 @@ function ServiceTopology({ metrics }: { metrics: ServiceMetric[] }) {
 
 function App() {
   const [activeTab, setActiveTab] = useState<DashboardTab>("Overview");
+  const [incidentFilter, setIncidentFilter] = useState<IncidentFilter>("all");
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
@@ -121,6 +160,9 @@ function App() {
   const [demoMessage, setDemoMessage] = useState("");
   const [integrationMessage, setIntegrationMessage] = useState("");
   const [error, setError] = useState("");
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [commandQuery, setCommandQuery] = useState("");
+  const [selectedCommand, setSelectedCommand] = useState(0);
 
   useEffect(() => {
     Promise.all([
@@ -144,9 +186,48 @@ function App() {
       .catch((reason) => setError(reason.message));
   }, []);
 
+  useEffect(() => {
+    function handleShortcut(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setCommandOpen((open) => !open);
+        setCommandQuery("");
+        setSelectedCommand(0);
+      } else if (event.key === "Escape") {
+        setCommandOpen(false);
+      }
+    }
+
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, []);
+
   const openCount = incidents.filter(
     (incident) => !["Resolved", "Closed"].includes(incident.status),
   ).length;
+  const criticalCount = incidents.filter((incident) => incident.severity === "Critical").length;
+  const resolvedCount = incidents.filter((incident) => incident.status === "Resolved").length;
+  const filteredIncidents = incidents.filter((incident) => {
+    if (incidentFilter === "open") return !["Resolved", "Closed"].includes(incident.status);
+    if (incidentFilter === "resolved") return incident.status === "Resolved";
+    return incidentFilter === "all" || incident.severity === incidentFilter;
+  });
+  const severityCounts = (["Critical", "High", "Medium", "Low"] as const).map((severity) => ({
+    severity,
+    count: incidents.filter((incident) => incident.severity === severity).length,
+  }));
+  const incidentListTitle = incidentFilter === "all"
+    ? "Recent incidents"
+    : incidentFilter === "open"
+      ? "Open incidents"
+      : incidentFilter === "resolved"
+        ? "Resolved incidents"
+        : `${incidentFilter} incidents`;
+
+  function selectIncidentFilter(filter: IncidentFilter) {
+    setIncidentFilter(filter);
+    setActiveTab("Incidents");
+  }
 
   async function runCorrelation() {
     try {
@@ -238,12 +319,73 @@ function App() {
     "Demo Centre": "Demo centre",
     Settings: "Settings and integrations",
   };
+  const commands: PaletteCommand[] = [
+    ...tabs.map((tab) => ({
+      id: `page-${tab.toLowerCase().replace(/ /g, "-")}`,
+      label: `Go to ${tab}`,
+      description: pageTitles[tab],
+      group: "Navigate" as const,
+      action: () => setActiveTab(tab),
+    })),
+    {
+      id: "correlate-alerts",
+      label: "Correlate open alerts",
+      description: "Group related alerts and inspect the timeline",
+      group: "Quick actions",
+      action: () => {
+        setActiveTab("AI Investigation");
+        void runCorrelation();
+      },
+    },
+    {
+      id: "query-prometheus",
+      label: "Query Prometheus",
+      description: "Run the configured instant query",
+      group: "Quick actions",
+      action: () => {
+        setActiveTab("Settings");
+        void runIntegrationAction("Prometheus");
+      },
+    },
+    {
+      id: "trigger-demo",
+      label: "Trigger demo incident",
+      description: "Create a synthetic database-failure scenario",
+      group: "Quick actions",
+      action: () => {
+        if (demoScenarios[0]) {
+          setActiveTab("Demo Centre");
+          void runDemo(demoScenarios[0].id);
+        }
+      },
+    },
+  ];
+  const normalizedQuery = commandQuery.trim().toLowerCase();
+  const filteredCommands = commands.filter((command) =>
+    `${command.label} ${command.description} ${command.group}`
+      .toLowerCase()
+      .includes(normalizedQuery),
+  );
+  const activeCommandIndex = Math.min(selectedCommand, Math.max(filteredCommands.length - 1, 0));
+  const activeCommand = filteredCommands[activeCommandIndex];
+
+  function executeCommand(command: PaletteCommand) {
+    setCommandOpen(false);
+    setCommandQuery("");
+    setSelectedCommand(0);
+    command.action();
+  }
+
   const showOverview = activeTab === "Overview";
 
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><span className="brand-mark">IC</span><span>Incident Commander</span></div>
+        <div className="brand">
+          <span className="brand-mark">IC</span>
+          <span className="brand-name">Incident Commander<small>OPERATIONS CONSOLE</small></span>
+        </div>
+        <p className="nav-label">WORKSPACE</p>
         <nav aria-label="Main navigation">
           {tabs.map((tab) => (
             <button
@@ -252,19 +394,42 @@ function App() {
               onClick={() => setActiveTab(tab)}
               aria-current={activeTab === tab ? "page" : undefined}
             >
-              {tab}
+              <NavigationIcon tab={tab} />
+              <span>{tab}</span>
+              {tab === "Incidents" && openCount > 0 && <span className="nav-count">{openCount}</span>}
             </button>
           ))}
         </nav>
-        <div className="environment"><span className="status-dot" /> Local environment</div>
+        <div className="sidebar-footer">
+          <div className="environment"><span className="status-dot" /> Local workspace</div>
+          <span className="sidebar-version">Incident response · v0.1</span>
+        </div>
       </aside>
 
       <main>
         <header className="topbar">
-          <div><p className="eyebrow">OPERATIONS</p><h1>{pageTitles[activeTab]}</h1></div>
+          <div className="page-heading">
+            <p className="breadcrumb"><span>WORKSPACE</span><span className="breadcrumb-divider">/</span>{pageTitles[activeTab]}</p>
+            <h1>{pageTitles[activeTab]}</h1>
+          </div>
           <div className="top-actions">
-            <span className="demo-badge">SIMULATED DATA</span>
             <button
+              className="command-trigger"
+              onClick={() => {
+                setCommandOpen(true);
+                setCommandQuery("");
+                setSelectedCommand(0);
+              }}
+              aria-haspopup="dialog"
+              aria-keyshortcuts="Control+K"
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" /><path d="m12.5 12.5 4 4" /></svg>
+              <span>Quick actions</span>
+              <kbd>Ctrl K</kbd>
+            </button>
+            <span className="demo-badge"><span className="status-dot" /> DEMO WORKSPACE</span>
+            <button
+              className="primary-button"
               onClick={() => demoScenarios[0] && runDemo(demoScenarios[0].id)}
               disabled={demoScenarios.length === 0}
               title="Trigger a synthetic database-failure scenario"
@@ -277,51 +442,87 @@ function App() {
         {error && <div className="error-banner">{error}</div>}
         {demoMessage && <div className="demo-success">{demoMessage}</div>}
 
-        {showOverview && <section className="metrics">
-          <article><p>Total incidents</p><strong>{incidents.length}</strong><span>Demo workspace</span></article>
-          <article><p>Open incidents</p><strong>{openCount}</strong><span>Require attention</span></article>
-          <article><p>Critical incidents</p><strong>{incidents.filter((item) => item.severity === "Critical").length}</strong><span>Highest severity</span></article>
-          <article><p>Resolved incidents</p><strong>{incidents.filter((item) => item.status === "Resolved").length}</strong><span>Last 24 hours</span></article>
+        {showOverview && <section className="metrics" aria-label="Incident summary">
+          <button type="button" className={`metric-card ${incidentFilter === "all" ? "selected" : ""}`} onClick={() => selectIncidentFilter("all")}>
+            <span className="metric-label">Total incidents</span><strong>{incidents.length}</strong><span className="metric-hint">Across this workspace</span>
+          </button>
+          <button type="button" className={`metric-card ${incidentFilter === "open" ? "selected" : ""}`} onClick={() => selectIncidentFilter("open")}>
+            <span className="metric-label">Open incidents</span><strong>{openCount}</strong><span className="metric-hint">Require attention</span>
+          </button>
+          <button type="button" className={`metric-card ${incidentFilter === "Critical" ? "selected" : ""}`} onClick={() => selectIncidentFilter("Critical")}>
+            <span className="metric-label">Critical incidents</span><strong>{criticalCount}</strong><span className="metric-hint">Highest severity</span>
+          </button>
+          <button type="button" className={`metric-card ${incidentFilter === "resolved" ? "selected" : ""}`} onClick={() => selectIncidentFilter("resolved")}>
+            <span className="metric-label">Resolved incidents</span><strong>{resolvedCount}</strong><span className="metric-hint">Currently resolved</span>
+          </button>
+        </section>}
+
+        {showOverview && <section className="incident-pulse" aria-label="Incident severity distribution">
+          <div className="incident-pulse-heading">
+            <span className="incident-pulse-live"><i /> INCIDENT PULSE</span>
+            <strong>{incidents.length} total · {openCount} open</strong>
+          </div>
+          <div className="severity-stack" aria-hidden="true">
+            {severityCounts.map(({ severity, count }) => (
+              <span key={severity} className={`severity-segment ${severity.toLowerCase()}`} style={{ flexGrow: count }} />
+            ))}
+          </div>
+          <div className="severity-legend" role="group" aria-label="Filter incidents by severity">
+            {severityCounts.map(({ severity, count }) => (
+              <button
+                type="button"
+                key={severity}
+                className={`severity-filter ${severity.toLowerCase()} ${incidentFilter === severity ? "selected" : ""}`}
+                onClick={() => selectIncidentFilter(severity)}
+                disabled={count === 0}
+                aria-pressed={incidentFilter === severity}
+              >
+                <i />{severity}<strong>{count}</strong>
+              </button>
+            ))}
+          </div>
         </section>}
 
         {showOverview && <section className="grid">
           <article className="panel trend-panel">
-            <div className="panel-header"><div><p className="eyebrow">OBSERVABILITY</p><h2>Error trend</h2></div><span>Last 24h</span></div>
+            <div className="panel-header"><div><p className="eyebrow">OBSERVABILITY</p><h2>Error trend</h2></div><span className="panel-meta">Sample · 24h</span></div>
             <div className="chart"><ResponsiveContainer width="100%" height="100%">
               <AreaChart data={trend}>
-                <defs><linearGradient id="errorFill" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#7c6cf5" stopOpacity={0.35}/><stop offset="95%" stopColor="#7c6cf5" stopOpacity={0}/></linearGradient></defs>
-                <CartesianGrid stroke="#202c3d" strokeDasharray="3 3" />
-                <XAxis dataKey="time" stroke="#7f8ba3" fontSize={12}/>
-                <YAxis stroke="#7f8ba3" fontSize={12}/>
-                <Tooltip contentStyle={{ background: "#111c2d", border: "1px solid #29374a" }}/>
-                <Area type="monotone" dataKey="errors" stroke="#9185ff" fill="url(#errorFill)" strokeWidth={2}/>
+                <defs><linearGradient id="errorFill" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#176b63" stopOpacity={0.24}/><stop offset="95%" stopColor="#176b63" stopOpacity={0}/></linearGradient></defs>
+                <CartesianGrid stroke="#e2dfd5" strokeDasharray="3 3" />
+                <XAxis dataKey="time" stroke="#747d75" fontSize={11}/>
+                <YAxis stroke="#747d75" fontSize={11}/>
+                <Tooltip contentStyle={{ background: "#fffefa", border: "1px solid #ddd9ce", borderRadius: 7, color: "#242923", fontSize: 11 }}/>
+                <Area type="monotone" dataKey="errors" stroke="#176b63" fill="url(#errorFill)" strokeWidth={2}/>
               </AreaChart>
             </ResponsiveContainer></div>
           </article>
 
           <article className="panel services-panel">
             <div className="panel-header"><div><p className="eyebrow">INFRASTRUCTURE</p><h2>Service health</h2></div></div>
-            {["API Gateway", "Payment", "Order", "User"].map((service, index) => (
-              <div className="service-row" key={service}>
-                <span className={`service-status ${index === 1 ? "warning" : ""}`} />
-                <span>{service}</span><strong>{index === 1 ? "Degraded" : "Healthy"}</strong>
+            {serviceMetrics.slice(0, 4).map((metric) => (
+              <div className="service-row" key={metric.service}>
+                <span className={`service-status ${metric.status.toLowerCase() === "healthy" ? "" : "warning"}`} />
+                <span>{metric.service}</span><strong>{metric.status}</strong>
               </div>
             ))}
+            {serviceMetrics.length === 0 && <p className="empty-state">Service telemetry is unavailable.</p>}
           </article>
         </section>}
 
-        {(showOverview || activeTab === "Services") && <ServiceTopology metrics={serviceMetrics} />}
+        {activeTab === "Services" && <ServiceTopology metrics={serviceMetrics} />}
 
         {(showOverview || activeTab === "Incidents") && <section className="panel incidents-panel">
-          <div className="panel-header"><div><p className="eyebrow">ACTIVE WORK</p><h2>Recent incidents</h2></div><button className="text-button">View all</button></div>
+          <div className="panel-header"><div><p className="eyebrow">ACTIVE WORK</p><h2>{incidentListTitle}</h2></div><button className="text-button" onClick={() => incidentFilter === "all" ? setActiveTab("Incidents") : setIncidentFilter("all")}>{incidentFilter === "all" ? "View all" : "Clear filter"}</button></div>
           <div className="incident-table">
-            {incidents.map((incident) => (
+            {filteredIncidents.map((incident) => (
               <div className="incident-row" key={incident.id}>
                 <span className={`severity ${incident.severity.toLowerCase()}`}>{incident.severity}</span>
                 <div><strong>{incident.title}</strong><p>{incident.affected_services.join(", ")}</p></div>
                 <span className="status">{incident.status}</span>
               </div>
             ))}
+            {filteredIncidents.length === 0 && <p className="empty-state">No incidents match this view.</p>}
           </div>
         </section>}
 
@@ -360,7 +561,7 @@ function App() {
           </article>
         </section>}
 
-        {(showOverview || activeTab === "AI Investigation") && <section className="panel correlation-panel">
+        {activeTab === "AI Investigation" && <section className="panel correlation-panel">
           <div className="panel-header">
             <div><p className="eyebrow">CORRELATION ENGINE</p><h2>Related alert groups</h2></div>
             <button className="text-button" onClick={runCorrelation}>Correlate alerts</button>
@@ -387,7 +588,7 @@ function App() {
           )}
         </section>}
 
-        {(showOverview || activeTab === "AI Investigation") && <section className="panel investigation-panel">
+        {activeTab === "AI Investigation" && <section className="panel investigation-panel">
           <div className="panel-header">
             <div><p className="eyebrow">AI INVESTIGATION</p><h2>Evidence-based analysis</h2></div>
             <button className="text-button" onClick={runInvestigation}>Run investigation</button>
@@ -443,7 +644,7 @@ function App() {
           )}
         </section>}
 
-        {(showOverview || activeTab === "AI Investigation") && <section className="panel history-panel">
+        {activeTab === "AI Investigation" && <section className="panel history-panel">
           <div className="panel-header">
             <div><p className="eyebrow">KNOWLEDGE BASE</p><h2>Historical incidents</h2></div>
             <span>{historicalIncidents.length} records</span>
@@ -459,11 +660,11 @@ function App() {
           </div>
         </section>}
 
-        {(showOverview || activeTab === "Services" || activeTab === "Settings") && <section className="grid phase-six-grid">
+        {(activeTab === "Services" || activeTab === "Settings") && <section className="grid phase-six-grid">
           <article className="panel monitoring-panel">
             <div className="panel-header">
-              <div><p className="eyebrow">SERVICE MONITORING</p><h2>Simulated service health</h2></div>
-              <span>Phase 6 demo</span>
+              <div><p className="eyebrow">SERVICE MONITORING</p><h2>Sample service metrics</h2></div>
+              <span>Illustrative telemetry</span>
             </div>
             <div className="monitoring-table">
               {serviceMetrics.map((metric) => (
@@ -512,7 +713,7 @@ function App() {
           </article>
         </section>}
 
-        {(showOverview || activeTab === "Demo Centre") && <section className="panel demo-panel">
+        {activeTab === "Demo Centre" && <section className="panel demo-panel">
           <div className="panel-header">
             <div><p className="eyebrow">DEMO CENTRE</p><h2>Controlled incident scenarios</h2></div>
             <span>SIMULATED ONLY</span>
@@ -537,6 +738,81 @@ function App() {
           )}
         </section>}
       </main>
+      {commandOpen && (
+        <div
+          className="command-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setCommandOpen(false);
+          }}
+        >
+          <section className="command-dialog" role="dialog" aria-modal="true" aria-labelledby="command-title">
+            <div className="command-heading">
+              <div><p className="eyebrow">INCIDENT COMMANDER</p><h2 id="command-title">Quick actions</h2></div>
+              <button className="command-close" onClick={() => setCommandOpen(false)} aria-label="Close quick actions">Esc</button>
+            </div>
+            <div className="command-search">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" /><path d="m12.5 12.5 4 4" /></svg>
+              <input
+                autoFocus
+                type="search"
+                placeholder="Search pages and actions..."
+                value={commandQuery}
+                aria-label="Search pages and actions"
+                aria-controls="command-options"
+                aria-activedescendant={activeCommand ? `command-${activeCommand.id}` : undefined}
+                onChange={(event) => {
+                  setCommandQuery(event.target.value);
+                  setSelectedCommand(0);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowDown" && filteredCommands.length > 0) {
+                    event.preventDefault();
+                    setSelectedCommand((index) => (index + 1) % filteredCommands.length);
+                  } else if (event.key === "ArrowUp" && filteredCommands.length > 0) {
+                    event.preventDefault();
+                    setSelectedCommand((index) => (index - 1 + filteredCommands.length) % filteredCommands.length);
+                  } else if (event.key === "Enter" && activeCommand) {
+                    event.preventDefault();
+                    executeCommand(activeCommand);
+                  }
+                }}
+              />
+              <kbd>CTRL K</kbd>
+            </div>
+            <div className="command-list" id="command-options" role="listbox" aria-label="Available commands">
+              {(["Navigate", "Quick actions"] as const).map((group) => {
+                const groupCommands = filteredCommands.filter((command) => command.group === group);
+                if (groupCommands.length === 0) return null;
+                return (
+                  <div className="command-group" key={group}>
+                    <p>{group}</p>
+                    {groupCommands.map((command) => {
+                      const index = filteredCommands.indexOf(command);
+                      return (
+                        <button
+                          className={`command-option ${index === activeCommandIndex ? "selected" : ""}`}
+                          id={`command-${command.id}`}
+                          key={command.id}
+                          role="option"
+                          aria-selected={index === activeCommandIndex}
+                          onMouseEnter={() => setSelectedCommand(index)}
+                          onClick={() => executeCommand(command)}
+                        >
+                          <span className="command-option-mark">{group === "Navigate" ? ">" : "+"}</span>
+                          <span className="command-option-copy"><strong>{command.label}</strong><small>{command.description}</small></span>
+                          <span className="command-option-type">{group === "Navigate" ? "PAGE" : "RUN"}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+              {filteredCommands.length === 0 && <p className="command-empty">No matching commands.</p>}
+            </div>
+            <footer className="command-footer"><span>Search runs locally · no model tokens used</span><span><kbd>↑</kbd><kbd>↓</kbd> move <kbd>↵</kbd> select</span></footer>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

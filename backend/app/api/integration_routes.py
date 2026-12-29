@@ -26,8 +26,13 @@ class IntegrationTestRequest(BaseModel):
 
 @router.post("/integrations/test/{name}")
 def test_integration(name: str, payload: IntegrationTestRequest) -> dict[str, str]:
-    normalized = "Microsoft Teams" if name.lower().replace("-", " ") in {"microsoft teams", "teams"} else name
-    if normalized not in {"Slack", "Microsoft Teams"}:
+    normalized_name = name.strip().lower().replace("-", " ")
+    normalized = {
+        "slack": "Slack",
+        "microsoft teams": "Microsoft Teams",
+        "teams": "Microsoft Teams",
+    }.get(normalized_name)
+    if normalized is None:
         raise HTTPException(status_code=404, detail="Only Slack and Microsoft Teams test delivery is supported.")
     return send_webhook(normalized, payload.message).as_dict()
 

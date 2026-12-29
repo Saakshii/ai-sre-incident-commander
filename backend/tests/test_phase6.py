@@ -2,6 +2,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import get_settings
 from app.core.database import create_db_and_tables
+from app.integrations.base import IntegrationStatus
 from app.main import app
 
 
@@ -43,3 +44,25 @@ def test_integration_test_endpoint_rejects_unknown_names() -> None:
         json={"message": "test"},
     )
     assert response.status_code == 404
+
+
+def test_integration_test_endpoint_accepts_frontend_slugs(monkeypatch) -> None:
+    from app.api import integration_routes
+
+    delivered: list[tuple[str, str]] = []
+
+    def fake_send_webhook(name: str, message: str):
+        delivered.append((name, message))
+        return IntegrationStatus(name, "healthy", "Delivered.")
+
+    monkeypatch.setattr(integration_routes, "send_webhook", fake_send_webhook)
+    client = TestClient(app)
+
+    response = client.post(
+        "/api/integrations/test/slack",
+        json={"message": "test"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"name": "Slack", "status": "healthy", "detail": "Delivered."}
+    assert delivered == [("Slack", "test")]
